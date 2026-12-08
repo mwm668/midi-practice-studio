@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#18181b" />
+  <title>MIDI Practice Studio</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/vexflow@4.2.5/build/cjs/vexflow.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/soundfont-player@0.12.0/dist/soundfont-player.min.js"></script>
+  <script src="https://surikov.github.io/webaudiofont/npm/dist/WebAudioFontPlayer.js"></script>
+</head>
+<body>
+  <!-- Landing Screen: Pick Instrument -->
+  <div id="landing-screen" class="landing-screen">
+    <div class="landing-card-wrap">
+      <h1 class="landing-title">MIDI Practice Studio</h1>
+      <p class="landing-sub">Choose your instrument to begin practicing</p>
+      <div class="instrument-grid">
+        <button id="btn-pick-drums" class="instrument-btn">
+          <span class="inst-icon">🥁</span>
+          <strong>Drums</strong>
+        </button>
+        <button id="btn-pick-keyboard" class="instrument-btn">
+          <span class="inst-icon">🎹</span>
+          <strong>Piano</strong>
+        </button>
+      </div>
+      <div class="landing-actions">
+        <button id="btn-landing-history" class="btn-bar">Play-Along History</button>
+        <button id="btn-landing-midi-diag" class="btn-bar">MIDI Diagnostics</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Song Selection Screen (after Instrument Selection) -->
+  <div id="song-screen" class="browser-screen" style="display: none;">
+    <header class="browser-header">
+      <div class="bar-left">
+        <button id="btn-song-back" class="btn-bar">← Instruments</button>
+        <h2 id="song-screen-title">Drums — Songs</h2>
+      </div>
+      <div class="bar-right">
+        <button id="btn-song-import" class="btn-bar primary">+ Import JSON</button>
+        <button id="btn-song-history" class="btn-bar">History</button>
+      </div>
+    </header>
+    <div id="song-grid" class="browser-grid"></div>
+  </div>
+
+  <!-- Part Selection Screen (for multi-part songs like In Bloom) -->
+  <div id="part-screen" class="browser-screen" style="display: none;">
+    <header class="browser-header">
+      <div class="bar-left">
+        <button id="btn-part-back" class="btn-bar">← Songs</button>
+        <h2 id="part-screen-title">Song Parts</h2>
+      </div>
+      <div class="bar-right">
+        <button id="btn-part-history" class="btn-bar">History</button>
+      </div>
+    </header>
+    <div id="part-grid" class="browser-grid"></div>
+  </div>
+
+  <div id="app-shell" class="app-shell" style="display: none;">
+    <!-- Slim Top Header -->
+    <header class="top-bar">
+      <div class="bar-left">
+        <button id="btn-home" class="btn-bar" title="Switch Instrument">Switch</button>
+        <button id="btn-library" class="btn-bar">Library</button>
+        <span id="piece-title" class="piece-title">Loading...</span>
+      </div>
+      <div class="bar-right">
+        <span id="sound-badge" class="badge">Sound: Synth</span>
+        <span id="midi-badge" class="badge">MIDI: Checking...</span>
+        <span id="score-badge" class="badge score">100%</span>
+        <span id="best-badge" class="badge">Best: --</span>
+        <button id="btn-history" class="btn-bar">History</button>
+        <button id="btn-remap" class="btn-bar" title="Drum Pad Remapper">Pads</button>
+      </div>
+    </header>
+
+    <!-- Main Sheet Music Viewport (~85% of screen height) -->
+    <main class="sheet-stage">
+      <div id="count-in-overlay" class="count-in">4</div>
+      <div id="notation-scroll" class="notation-scroll">
+        <div id="playhead" class="playhead"></div>
+        <div id="notation-canvas" class="notation-canvas"></div>
+      </div>
+    </main>
+
+    <!-- Slim Bottom Transport & Practice Controls -->
+    <footer class="bottom-bar">
+      <div class="bar-left">
+        <button id="btn-play" class="btn-bar primary">Play</button>
+        <button id="btn-stop" class="btn-bar">Stop</button>
+        <label class="speed-ctrl">
+          <input id="speed-range" type="range" min="25" max="150" step="5" value="100" />
+          <span id="speed-label">100%</span>
+        </label>
+      </div>
+      <div class="bar-right">
+        <div id="hand-group" class="seg-group" style="display: none;">
+          <button data-hand="both" class="active">Both</button>
+          <button data-hand="rh">RH</button>
+          <button data-hand="lh">LH</button>
+        </div>
+        <button id="btn-drum-labels" class="btn-bar active" style="display: none;">Labels: On</button>
+        <div class="loop-ctrl">
+          <button id="btn-loop" class="btn-bar">Loop</button>
+          <select id="loop-start"></select>
+          <span>-</span>
+          <select id="loop-end"></select>
+        </div>
+        <button id="btn-metro" class="btn-bar active">Click: On</button>
+        <button id="btn-mode" class="btn-bar">Mode: Play Along</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Library & Gemini JSON Import Modal -->
+  <dialog id="modal-library" class="modal">
+    <div class="modal-head">
+      <h2>Piece Library & Gemini Import</h2>
+      <button class="btn-sm" data-close-modal>Close</button>
+    </div>
+    <div class="modal-body">
+      <div id="library-list" class="library-list"></div>
+      <hr />
+      <div class="import-section">
+        <div class="import-head">
+          <h3>Import JSON from Gemini</h3>
+          <button id="btn-copy-prompt" class="btn-sm">Copy Gemini Prompt</button>
+        </div>
+        <textarea id="json-input" rows="5" placeholder="Paste Gemini JSON output here..."></textarea>
+        <div id="json-error" class="error-text"></div>
+        <div class="import-actions">
+          <button id="btn-import-paste" class="btn-sm primary">Add from Pasted JSON</button>
+          <label class="btn-sm file-btn">
+            Import .json File
+            <input id="file-input" type="file" accept=".json,application/json" hidden />
+          </label>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Drum Pad Remapper Modal -->
+  <dialog id="modal-remap" class="modal">
+    <div class="modal-head">
+      <h2>TD-1DMK Pad Remapper</h2>
+      <button class="btn-sm" data-close-modal>Close</button>
+    </div>
+    <div class="modal-body">
+      <p class="hint">Tap a drum below, then hit the pad on your kit to bind it. (PC test keys: Space=Kick, J=Snare, K=Closed HH, L=Open HH, U/I/O=Toms, P=Crash)</p>
+      <div id="remap-grid" class="remap-grid"></div>
+      <div class="modal-foot">
+        <button id="btn-reset-remap" class="btn-sm danger">Reset to GM Defaults</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MIDI Diagnostics Modal -->
+  <dialog id="modal-midi-diag" class="modal">
+    <div class="modal-head">
+      <h2>MIDI Connection & Packet Diagnostics</h2>
+      <button class="btn-sm" data-close-modal>Close</button>
+    </div>
+    <div class="modal-body">
+      <div id="midi-diag-status" class="diag-status"></div>
+      <div class="diag-actions">
+        <button id="btn-midi-refresh" class="btn-sm primary">Refresh / Re-scan MIDI</button>
+        <button id="btn-midi-clear-log" class="btn-sm">Clear Log</button>
+      </div>
+      <div class="diag-log-head">Incoming MIDI Packets (hit a pad or press a key):</div>
+      <div id="midi-diag-log" class="diag-log"></div>
+    </div>
+  </dialog>
+
+  <!-- Play-Along Score History Modal -->
+  <dialog id="modal-history" class="modal">
+    <div class="modal-head">
+      <h2>Play-Along History</h2>
+      <button class="btn-sm" data-close-modal>Close</button>
+    </div>
+    <div class="modal-body">
+      <div id="history-list" class="history-list"></div>
+    </div>
+    <div class="modal-foot">
+      <button id="btn-clear-history" class="btn-sm danger">Clear History</button>
+    </div>
+  </dialog>
+
+  <!-- End of Run Score Summary Modal -->
+  <dialog id="modal-summary" class="modal modal-sm">
+    <div class="modal-head">
+      <h2>Practice Result</h2>
+      <button class="btn-sm" data-close-modal>Close</button>
+    </div>
+    <div id="summary-body" class="modal-body"></div>
+    <div class="modal-foot">
+      <button id="btn-retry" class="btn-sm primary">Play Again</button>
+    </div>
+  </dialog>
+
+  <script>
+    function showFatalError(msg) {
+      var canvas = document.getElementById('notation-canvas');
+      if (canvas) {
+        canvas.innerHTML = '<div class="vex-error"><strong>App Error:</strong> ' + msg + '</div>';
+      }
+    }
+    window.addEventListener('error', function (e) {
+      showFatalError(e.message || 'Unknown script error');
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      showFatalError(e.reason ? (e.reason.message || String(e.reason)) : 'Unhandled promise rejection');
+    });
+    if (location.protocol === 'file:') {
+      document.getElementById('piece-title').textContent = 'Run via http://localhost:8080 (double-click start.bat)';
+      document.getElementById('midi-badge').textContent = 'file:// blocked by browser';
+      document.getElementById('notation-canvas').innerHTML =
+        '<div class="vex-error"><strong>Browser blocked scripts on file://</strong><br/><br/>Double-click <code>start.bat</code> in your project folder (or run <code>python -m http.server 8080</code>) and open <code>http://localhost:8080</code>.</div>';
+    }
+  </script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

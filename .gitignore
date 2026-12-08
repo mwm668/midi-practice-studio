@@ -1,0 +1,5 @@
+android/build/
+android/debug.keystore
+*.apk
+.DS_Store
+Thumbs.db
