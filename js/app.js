@@ -60,6 +60,12 @@ const els = {
   midiDiagLog: document.getElementById('midi-diag-log'),
   btnMidiRefresh: document.getElementById('btn-midi-refresh'),
   btnMidiClearLog: document.getElementById('btn-midi-clear-log'),
+  calOffsetLabel: document.getElementById('cal-offset-label'),
+  btnCalToggle: document.getElementById('btn-cal-toggle'),
+  btnCalApply: document.getElementById('btn-cal-apply'),
+  btnCalReset: document.getElementById('btn-cal-reset'),
+  calDots: document.getElementById('cal-dots'),
+  calStats: document.getElementById('cal-stats'),
   btnHome: document.getElementById('btn-home'),
   btnHistory: document.getElementById('btn-history'),
   modalHistory: document.getElementById('modal-history'),
@@ -114,6 +120,15 @@ let currentPiece = null;
 let selectedInstrument = null; // 'drums' | 'keyboard'
 let customDrumMap = {};
 let showDrumLabels = true;
+let calState = {
+  running: false,
+  timer: null,
+  startAudioTime: 0,
+  startPerfMs: 0,
+  nextBeat: 0,
+  clickPerfTimes: [],
+  diffs: [],
+};
 
 async function init() {
   bindUI();
@@ -127,6 +142,9 @@ async function init() {
   try {
     customDrumMap = (await getSetting('drumMap', {})) || {};
     midi.setDrumMap(customDrumMap);
+    const savedOffset = Number(await getSetting('midiOffsetMs', 0)) || 0;
+    engine.latencyOffsetMs = savedOffset;
+    els.calOffsetLabel.textContent = `Offset: ${savedOffset >= 0 ? '+' : ''}${savedOffset} ms`;
     const rawPieces = await ensureStarterPieces();
     pieces = rawPieces.length ? rawPieces : STARTER_PIECES;
   } catch (err) {
@@ -162,6 +180,10 @@ async function init() {
 
   midi.onNote = (note) => {
     previewInputSound(currentPiece, note);
+    if (calState.running) {
+      recordCalibrationHit(note.timestamp);
+      return;
+    }
     engine.handleIncomingNote(note);
   };
 
@@ -476,6 +498,24 @@ function bindUI() {
   els.btnMidiClearLog.addEventListener('click', () => {
     els.midiDiagLog.innerHTML = '';
   });
+  els.btnCalToggle.addEventListener('click', () => {
+    if (calState.running) stopCalibrator();
+    else startCalibrator();
+  });
+  els.btnCalApply.addEventListener('click', async () => {
+    if (!calState.diffs.length) return;
+    const avg = Math.round(calState.diffs.reduce((a, b) => a + b, 0) / calState.diffs.length);
+    engine.latencyOffsetMs = avg;
+    await setSetting('midiOffsetMs', avg);
+    els.calOffsetLabel.textContent = `Offset: ${avg >= 0 ? '+' : ''}${avg} ms`;
+    els.calStats.textContent += ` — Applied (${avg} ms)!`;
+  });
+  els.btnCalReset.addEventListener('click', async () => {
+    engine.latencyOffsetMs = 0;
+    await setSetting('midiOffsetMs', 0);
+    els.calOffsetLabel.textContent = 'Offset: 0 ms';
+  });
+  els.modalMidiDiag.addEventListener('close', () => stopCalibrator());
   els.btnSongHistory.addEventListener('click', openHistory);
   els.btnPartHistory.addEventListener('click', openHistory);
   els.btnHistory.addEventListener('click', openHistory);
@@ -623,6 +663,81 @@ function renderRemapGrid() {
     });
     els.remapGrid.appendChild(card);
   }
+}
+
+function startCalibrator() {
+  audio.ensureContext();
+  const beatSec = 60 / 90; // 90 BPM steady click
+  const nowAudio = audio.currentTime;
+  const nowPerf = performance.now();
+  calState = {
+    running: true,
+    timer: null,
+    startAudioTime: nowAudio + 0.1,
+    startPerfMs: nowPerf + 100,
+    nextBeat: 0,
+    clickPerfTimes: [],
+    diffs: [],
+  };
+  els.calDots.innerHTML = '';
+  els.calStats.textContent = 'Listening... play on the beat!';
+  els.btnCalApply.disabled = true;
+  els.btnCalToggle.textContent = 'Stop Click Test';
+
+  calState.timer = setInterval(() => {
+    if (!calState.running) return;
+    const ctxTime = audio.currentTime;
+    while (calState.startAudioTime + calState.nextBeat * beatSec < ctxTime + 0.15) {
+      const tAudio = calState.startAudioTime + calState.nextBeat * beatSec;
+      audio.playMetronome(tAudio, calState.nextBeat % 4 === 0);
+      const tPerf = calState.startPerfMs + calState.nextBeat * beatSec * 1000;
+      calState.clickPerfTimes.push(tPerf);
+      if (calState.clickPerfTimes.length > 32) calState.clickPerfTimes.shift();
+      calState.nextBeat += 1;
+    }
+  }, 25);
+}
+
+function stopCalibrator() {
+  if (!calState.running) return;
+  calState.running = false;
+  if (calState.timer) {
+    clearInterval(calState.timer);
+    calState.timer = null;
+  }
+  els.btnCalToggle.textContent = 'Start Click Test (90 BPM)';
+}
+
+function recordCalibrationHit(hitPerfMs) {
+  if (!calState.clickPerfTimes.length) return;
+  let nearest = calState.clickPerfTimes[0];
+  let bestAbs = Math.abs(hitPerfMs - nearest);
+  for (const ct of calState.clickPerfTimes) {
+    const abs = Math.abs(hitPerfMs - ct);
+    if (abs < bestAbs) {
+      bestAbs = abs;
+      nearest = ct;
+    }
+  }
+  const diff = Math.round(hitPerfMs - nearest);
+  if (Math.abs(diff) > 300) return;
+
+  calState.diffs.push(diff);
+  if (calState.diffs.length > 24) calState.diffs.shift();
+
+  const pct = Math.max(2, Math.min(98, 50 + (diff / 200) * 50));
+  const dot = document.createElement('div');
+  const absDiff = Math.abs(diff);
+  dot.className = `cal-dot ${absDiff <= 45 ? '' : absDiff <= 100 ? 'mid' : 'far'}`;
+  dot.style.left = `${pct}%`;
+  els.calDots.appendChild(dot);
+  while (els.calDots.children.length > 24) {
+    els.calDots.firstElementChild.remove();
+  }
+
+  const avg = Math.round(calState.diffs.reduce((a, b) => a + b, 0) / calState.diffs.length);
+  els.calStats.textContent = `Hits: ${calState.diffs.length} | Last: ${diff >= 0 ? '+' : ''}${diff} ms | Avg: ${avg >= 0 ? '+' : ''}${avg} ms`;
+  els.btnCalApply.disabled = calState.diffs.length < 3;
 }
 
 function renderMidiDiagnostics() {

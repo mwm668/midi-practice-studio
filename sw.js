@@ -1,4 +1,4 @@
-const CACHE_NAME = 'midi-practice-v5';
+const CACHE_NAME = 'midi-practice-v6';
 const ASSETS = [
   './',
   './index.html',

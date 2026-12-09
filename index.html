@@ -175,6 +175,30 @@
       </div>
       <div class="diag-log-head">Incoming MIDI Packets (hit a pad or press a key):</div>
       <div id="midi-diag-log" class="diag-log"></div>
+
+      <hr style="margin: 12px 0; border-color: #27272a;" />
+      <div class="diag-cal-head">
+        <strong>Timing &amp; Latency Calibrator</strong>
+        <span id="cal-offset-label" class="badge">Offset: 0 ms</span>
+      </div>
+      <p class="hint">Tap "Start Click Test" and hit any pad/key in time with the click to measure your audio/MIDI latency.</p>
+      <div class="diag-actions">
+        <button id="btn-cal-toggle" class="btn-sm primary">Start Click Test (90 BPM)</button>
+        <button id="btn-cal-apply" class="btn-sm" disabled>Apply Measured Offset</button>
+        <button id="btn-cal-reset" class="btn-sm danger">Reset 0 ms</button>
+      </div>
+      <div class="cal-meter-wrap">
+        <div class="cal-meter-labels">
+          <span>-200ms (Early)</span>
+          <span>0ms</span>
+          <span>+200ms (Late)</span>
+        </div>
+        <div id="cal-meter" class="cal-meter">
+          <div class="cal-center-line"></div>
+          <div id="cal-dots" class="cal-dots"></div>
+        </div>
+        <div id="cal-stats" class="cal-stats">No hits recorded yet.</div>
+      </div>
     </div>
   </dialog>
 

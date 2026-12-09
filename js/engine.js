@@ -17,6 +17,7 @@ export class PracticeEngine {
     this.loopEnabled = false;
     this.loopStartMeasure = 1;
     this.loopEndMeasure = 1;
+    this.latencyOffsetMs = 0;
 
     this.isPlaying = false;
     this.schedulerTimer = null;
@@ -131,7 +132,7 @@ export class PracticeEngine {
     for (const ev of active) {
       const relBeats = ev.absBeat - this.startBeatOffset;
       const evAudioTime = loopStartAudioTime + relBeats * secPerBeat;
-      const targetPerfMs = nowPerf + (evAudioTime - audioNow) * 1000;
+      const targetPerfMs = nowPerf + (evAudioTime - audioNow) * 1000 + this.latencyOffsetMs;
       this.expectedTargets.push({
         event: ev,
         targetPerfMs,
